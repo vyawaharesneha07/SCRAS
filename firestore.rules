@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Helper functions (Primitives)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 2. Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && data.email == request.auth.token.email &&
+             data.email.size() <= 256 &&
+             (data.get('displayName', '') is string && data.get('displayName', '').size() <= 128) &&
+             (data.get('photoURL', '') is string && data.get('photoURL', '').size() <= 512) &&
+             (data.get('onboardingCompleted', false) is bool) &&
+             (data.get('detectedProfile', 'standard') in ['standard', 'adhd', 'dyslexia', 'deep-focus']) &&
+             (data.get('disorderSeverity', 'none') in ['low', 'mild', 'chronic', 'none']) &&
+             (data.get('currentUnitIndex', 0) is number);
+    }
+
+    function isValidCognitiveSession(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.timestamp is timestamp &&
+             data.batteryLevel is number && data.batteryLevel >= 0 && data.batteryLevel <= 100 &&
+             data.mode in ['standard', 'adhd', 'dyslexia', 'deep-focus'] &&
+             data.focusLevel in ['high', 'medium', 'low', 'fatigued'] &&
+             data.metrics is map &&
+             data.metrics.dwellTime is number &&
+             data.metrics.inputVelocity is number &&
+             data.metrics.errorRate is number &&
+             data.metrics.scrollErraticism is number &&
+             data.metrics.interferenceScore is number;
+    }
+
+    function isValidNote(data) {
+      return data.id is string && isValidId(data.id) &&
+             data.title is string && data.title.size() <= 256 &&
+             data.content is string && data.content.size() <= 1000000 &&
+             data.originalContent is string && data.originalContent.size() <= 1000000 &&
+             (data.get('optimizedContent', '') is string && data.get('optimizedContent', '').size() <= 1000000) &&
+             (data.get('folderId', '') is string) &&
+             data.createdAt is number &&
+             data.readingTime is number &&
+             data.format in ['standard', 'dyslexia', 'adhd', 'deep-focus'] &&
+             data.isOptimized is bool &&
+             data.status in ['idle', 'optimizing', 'completed', 'error'];
+    }
+
+    function isValidFolder(data) {
+      return data.id is string && isValidId(data.id) &&
+             data.name is string && data.name.size() <= 128 &&
+             data.createdAt is number;
+    }
+
+    function isValidChatMessage(data) {
+      return data.id is string && isValidId(data.id) &&
+             data.senderId == request.auth.uid &&
+             data.senderName is string && data.senderName.size() <= 128 &&
+             data.text is string && data.text.size() <= 4096 &&
+             (data.timestamp is timestamp);
+    }
+
+    function isValidConversation(data) {
+      return data.id is string && isValidId(data.id) &&
+             data.participants is list && data.participants.size() >= 1 &&
+             request.auth.uid in data.participants;
+    }
+
+    // matched collections
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId); 
+      allow list: if isSignedIn() && resource.data.email == request.auth.token.email; // Extremely restrictive list
+      
+      allow create: if isOwner(userId) && isEmailVerified() && 
+                      isValidUserProfile(incoming()) &&
+                      incoming().keys().hasAll(['uid', 'email']) &&
+                      incoming().keys().size() >= 2;
+      
+      allow update: if isOwner(userId) && 
+                      isValidUserProfile(incoming()) &&
+                      incoming().uid == existing().uid &&
+                      incoming().email == existing().email &&
+                      incoming().diff(existing()).affectedKeys().hasOnly([
+                        'displayName', 'photoURL', 'onboardingCompleted', 
+                        'detectedProfile', 'disorderSeverity', 'currentUnitIndex',
+                        'dyslexiaSettings', 'deepFocusSettings', 'lastLogin'
+                      ]);
+
+      allow delete: if isOwner(userId);
+
+      match /sessions/{sessionId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isEmailVerified() && isValidId(sessionId) && isValidCognitiveSession(incoming());
+      }
+
+      match /notes/{noteId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isEmailVerified() && isValidId(noteId) && isValidNote(incoming());
+        allow update: if isOwner(userId) && isEmailVerified() && 
+                        isValidNote(incoming()) &&
+                        incoming().id == existing().id &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasAll([]) &&
+                        incoming().diff(existing()).affectedKeys().hasOnly([
+                          'title', 'content', 'optimizedContent', 'summary', 
+                          'folderId', 'readingTime', 'isOptimized', 'status', 
+                          'archived', 'sources', 'flashcards', 'quiz'
+                        ]);
+      }
+
+      match /folders/{folderId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isEmailVerified() && isValidId(folderId) && isValidFolder(incoming());
+        allow update: if isOwner(userId) && isEmailVerified() && 
+                        isValidFolder(incoming()) &&
+                        incoming().id == existing().id &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name']);
+      }
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) && request.auth.uid in resource.data.participants;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      
+      allow create: if isSignedIn() && isEmailVerified() &&
+                      request.auth.uid in incoming().participants &&
+                      isValidConversation(incoming());
+                      
+      allow update: if isSignedIn() && isEmailVerified() &&
+                      request.auth.uid in existing().participants &&
+                      isValidConversation(incoming()) &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastTimestamp', 'participants']);
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && isValidId(messageId) && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+        allow list: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+        allow create: if isSignedIn() && isEmailVerified() &&
+                        request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants &&
+                        isValidChatMessage(incoming());
+      }
+    }
+  }
+}

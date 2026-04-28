@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User profile and persistent application state",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "onboardingCompleted": { "type": "boolean" },
+        "detectedProfile": { "type": "string", "enum": ["standard", "adhd", "dyslexia", "deep-focus"] },
+        "disorderSeverity": { "type": "string", "enum": ["low", "mild", "chronic", "none"] },
+        "currentUnitIndex": { "type": "number" },
+        "dyslexiaSettings": {
+          "type": "object",
+          "properties": {
+            "fontSize": { "type": "number" },
+            "lineSpacing": { "type": "number" },
+            "letterSpacing": { "type": "number" },
+            "backgroundTint": { "type": "string", "enum": ["none", "cream", "blue", "sepia"] },
+            "readingRuler": { "type": "boolean" },
+            "ttsSpeed": { "type": "number" },
+            "fontSelection": { "type": "string", "enum": ["standard", "open-dyslexic", "lexend"] }
+          }
+        },
+        "deepFocusSettings": {
+          "type": "object",
+          "properties": {
+            "ambientSound": { "type": "string", "enum": ["none", "rain", "forest"] },
+            "ambientVolume": { "type": "number" },
+            "ambientLoop": { "type": "boolean" },
+            "anchorGoal": { "type": "string" },
+            "showTimer": { "type": "boolean" },
+            "driftDetection": { "type": "boolean" },
+            "isSoftLockActive": { "type": "boolean" },
+            "isSilentProtocol": { "type": "boolean" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLogin": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "CognitiveSession": {
+      "title": "Cognitive Session",
+      "description": "Historical snapshot of cognitive performance and system adaptivity",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "dwellTime": { "type": "number" },
+            "inputVelocity": { "type": "number" },
+            "errorRate": { "type": "number" },
+            "scrollErraticism": { "type": "number" },
+            "interferenceScore": { "type": "number" },
+            "wpm": { "type": "number" },
+            "readingBaseline": { "type": "number" },
+            "sensoryVolatility": { "type": "number" },
+            "thinkTime": { "type": "number" },
+            "gazeStability": { "type": "number" }
+          }
+        },
+        "batteryLevel": { "type": "number" },
+        "mode": { "type": "string", "enum": ["standard", "adhd", "dyslexia", "deep-focus"] },
+        "focusLevel": { "type": "string", "enum": ["high", "medium", "low", "fatigued"] }
+      },
+      "required": ["userId", "timestamp", "metrics", "batteryLevel", "mode", "focusLevel"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Study material and AI-optimized summaries",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "originalContent": { "type": "string" },
+        "summary": { "type": "string" },
+        "optimizedContent": { "type": "string" },
+        "folderId": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "format": { "type": "string", "enum": ["standard", "adhd", "dyslexia", "deep-focus"] },
+        "readingTime": { "type": "number" },
+        "isOptimized": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["idle", "optimizing", "completed", "error"] }
+      },
+      "required": ["id", "title", "content", "originalContent", "createdAt", "format", "readingTime", "isOptimized", "status"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Note organization",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Collaborative study chat",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "lastMessage": { "type": "string" },
+        "lastTimestamp": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "participants"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message in a conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "senderName", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User account information and general preferences"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": "CognitiveSession",
+      "description": "Time-series cognitive health records"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": "Note",
+      "description": "User notes and study materials"
+    },
+    "/users/{userId}/folders/{folderId}": {
+      "schema": "Folder",
+      "description": "Note organization folders"
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "Study group chat metadata"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Messages within a study group"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Remix: Remix: SCRAS",
+  "description": "An AI-driven adaptive learning system that mitigates cognitive overload, optimizes notes for neurodynamic learners, and provides a persistent, secure study archive.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": []
+}
