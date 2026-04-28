@@ -7,8 +7,8 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 2000): Promise<T> {
   try {
     return await fn();
-  } catch (error: any) {
-    const errorBody = error?.message || "";
+  } catch (error: unknown) {
+    const errorBody = (error as Error)?.message || "";
     // Detect 429 / Quota errors robustly
     const isQuotaError = 
       error?.status === 429 || 
@@ -19,7 +19,7 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 2000): Pr
     if (isQuotaError) {
       // If it's a "quota exceeded" (daily limit), don't bother retrying
       if (errorBody.includes('exceeded your current quota')) {
-        throw new Error("QUOTA_EXCEEDED");
+        throw new Error("QUOTA_EXCEEDED", { cause: error });
       }
       
       if (retries > 0) {
@@ -79,8 +79,9 @@ export async function summarizeContent(content: string, detailLevel: 'concise' |
       contents: prompt,
     }));
     return response.text;
-  } catch (error: any) {
-    const isQuota = error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini summarization error:", error);
     // Provide a more structured fallback for summarization
     return `### Summary (System Busy)\n\n${content.substring(0, 500)}${content.length > 500 ? '...' : ''}\n\n*Note: AI optimization is currently at capacity. Showing original content instead.*`;
@@ -102,8 +103,9 @@ export async function generateInfographicMarkdown(content: string) {
       contents: prompt,
     }));
     return response.text;
-  } catch (error: any) {
-    const isQuota = error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini infographic error:", error);
     return `### Concept Map\n- ${content.substring(0, 100)}...`;
   }
@@ -187,9 +189,10 @@ export async function optimizeNoteContent(content: string, mode: string) {
     }));
     
     const data = JSON.parse(response.text);
-    return data;
-  } catch (error: any) {
-    const isQuota = error.message === 'QUOTA_EXCEEDED' || error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+    return data as { optimizedContent: string, sources: { title: string, url: string }[] };
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err.message === 'QUOTA_EXCEEDED' || err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini optimization error:", error);
     
     return { 
@@ -229,8 +232,9 @@ export async function processBrainDump(content: string) {
       contents: prompt,
     }));
     return response.text;
-  } catch (error: any) {
-    const isQuota = error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini brain dump error:", error);
     return `### Organized Note (Cached)\n\n${content}\n\n*System is currently busy. Basic formatting applied.*`;
   }
@@ -258,8 +262,9 @@ export async function convertToChecklist(content: string) {
       contents: prompt,
     }));
     return response.text;
-  } catch (error: any) {
-    const isQuota = error.message === 'QUOTA_EXCEEDED' || error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err.message === 'QUOTA_EXCEEDED' || err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini checklist error:", error);
     return content.split('.').slice(0, 5).map(s => `- [ ] ${s.trim()}`).join('\n');
   }
@@ -282,8 +287,9 @@ export async function getFirstTinyStep(content: string) {
       contents: prompt,
     }));
     return response.text;
-  } catch (error: any) {
-    const isQuota = error.message === 'QUOTA_EXCEEDED' || error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err.message === 'QUOTA_EXCEEDED' || err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini first step error:", error);
     return "Just make one small mark to begin.";
   }
@@ -331,9 +337,10 @@ export async function generateFlashcards(content: string, mode: AdaptiveMode = '
     }));
     const data = JSON.parse(response.text) as { front: string; back: string }[];
     return data.map(item => ({ ...item, id: Math.random().toString(36).substring(7) }));
-  } catch (error: any) {
-    if (error.message === 'QUOTA_EXCEEDED') {
-      throw error;
+  } catch (error: unknown) {
+    const err = error as Error;
+    if (err.message === 'QUOTA_EXCEEDED') {
+      throw err;
     }
     console.error("Gemini flashcard error:", error);
     return [];
@@ -384,9 +391,10 @@ export async function generateQuiz(content: string, mode: AdaptiveMode = 'standa
     }));
     const data = JSON.parse(response.text) as { question: string; options: string[]; correctAnswer: number; explanation: string }[];
     return data.map(item => ({ ...item, id: Math.random().toString(36).substring(7) }));
-  } catch (error: any) {
-    if (error.message === 'QUOTA_EXCEEDED') {
-      throw error;
+  } catch (error: unknown) {
+    const err = error as Error;
+    if (err.message === 'QUOTA_EXCEEDED') {
+      throw err;
     }
     console.error("Gemini quiz error:", error);
     return [];
@@ -417,8 +425,9 @@ export async function getChatResponse(message: string, context?: string) {
       contents: prompt,
     }));
     return response.text;
-  } catch (error: any) {
-    if (error.message === 'QUOTA_EXCEEDED') throw error;
+  } catch (error: unknown) {
+    const err = error as Error;
+    if (err.message === 'QUOTA_EXCEEDED') throw err;
     console.error("Gemini chat error:", error);
     return "Neural bridge is currently busy. Focus on your current unit, and I'll be back online shortly.";
   }
@@ -448,8 +457,9 @@ export async function splitIntoChunks(content: string) {
       }
     }));
     return JSON.parse(response.text) as string[];
-  } catch (error: any) {
-    const isQuota = error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini split error:", error);
     return [content.substring(0, 200)]; // Minimal fallback
   }
@@ -509,11 +519,11 @@ export async function generateSpeech(text: string) {
       },
     }));
 
-    const audioPart = result.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData);
-    const base64Audio = audioPart?.inlineData?.data;
+    const audioPart = result.candidates?.[0]?.content?.parts?.find((p: { inlineData?: { data: string } }) => p.inlineData);
+    const base64Audio = (audioPart as any)?.inlineData?.data;
     
     if (base64Audio) {
-      const binaryString = atob(base64Audio);
+      const binaryString = atob(base64Audio as string);
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) {
         bytes[i] = binaryString.charCodeAt(i);
@@ -522,8 +532,9 @@ export async function generateSpeech(text: string) {
       const pcm16 = new Int16Array(bytes.buffer);
       return encodeWAV(pcm16, 24000);
     }
-  } catch (error: any) {
-    const isQuota = error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED');
+  } catch (error: unknown) {
+    const err = error as Error;
+    const isQuota = err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
     if (!isQuota) console.error("Gemini TTS error:", error);
   }
   return null;

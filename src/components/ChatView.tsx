@@ -31,7 +31,7 @@ export const ChatView: React.FC = () => {
       return;
     }
 
-    const msgsRef = collection(db, 'chats', activeChatId, 'messages');
+    const msgsRef = collection(db, 'conversations', activeChatId, 'messages');
     const q = query(msgsRef, orderBy('timestamp', 'asc'), limit(50));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -79,9 +79,10 @@ export const ChatView: React.FC = () => {
       setInviteEmail('');
       setInviteSuccess(true);
       setTimeout(() => setInviteSuccess(false), 3000);
-    } catch (err: any) {
-      console.error("Invite error:", err);
-      setInviteError(err.message || "Failed to find user.");
+    } catch (err: unknown) {
+      const error = err as Error;
+      console.error("Invite error:", error);
+      setInviteError(error.message || "Failed to find user.");
     } finally {
       setIsInviting(false);
     }

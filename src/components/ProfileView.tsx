@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { User, Shield, AlertTriangle, Trash2, Battery, Zap, Brain, LogOut, CheckCircle2, Loader2, MessageCircle } from 'lucide-react';
+import { Shield, AlertTriangle, Trash2, Battery, Zap, Brain, LogOut, CheckCircle2, Loader2, MessageCircle } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useCognitiveSystem } from '../lib/CognitiveProvider';
 import { db, logout as firebaseLogout } from '../lib/firebase';

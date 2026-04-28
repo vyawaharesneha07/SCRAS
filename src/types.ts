@@ -1,3 +1,5 @@
+import { Timestamp } from 'firebase/firestore';
+
 export type FocusLevel = 'high' | 'medium' | 'low' | 'fatigued';
 
 export type AdaptiveMode = 'standard' | 'adhd' | 'dyslexia' | 'deep-focus';
@@ -137,7 +139,7 @@ export interface ChatMessage {
   senderId: string;
   senderName: string;
   text: string;
-  timestamp: any;
+  timestamp: Timestamp | { seconds: number; nanoseconds: number };
 }
 
 export interface Friend {
@@ -153,6 +155,6 @@ export interface Conversation {
   participants: string[];
   participantDetails: Friend[];
   lastMessage?: string;
-  lastTimestamp?: any;
-  createdAt?: any;
+  lastTimestamp?: Timestamp | { seconds: number; nanoseconds: number };
+  createdAt?: Timestamp | { seconds: number; nanoseconds: number };
 }

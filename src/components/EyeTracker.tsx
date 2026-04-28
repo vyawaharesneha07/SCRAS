@@ -48,7 +48,6 @@ export const EyeTracker: React.FC = () => {
       const data = imageData.data;
       
       // Simplified "Gaze Stability" detection using frame-to-frame intensity variance
-      let intensitySum = 0;
       const currentIntensities: number[] = [];
       
       // Sample a grid in the center (where eyes likely are)
@@ -60,7 +59,6 @@ export const EyeTracker: React.FC = () => {
           const b = data[idx+2];
           const intensity = (r + g + b) / 3;
           currentIntensities.push(intensity);
-          intensitySum += intensity;
         }
       }
 

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
   Volume2, 
+  Volume1,
   VolumeX, 
   CloudRain, 
   Target, 
@@ -44,35 +45,59 @@ const AMBIENT_SOUNDS = [
 
 const AmbientControls = () => {
   const { deepFocusSettings, updateDeepFocusSettings } = useCognitiveSystem();
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(deepFocusSettings.ambientSound !== 'none');
   const [showSettings, setShowSettings] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const currentUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
-    }
+    const handleAudio = async () => {
+      if (deepFocusSettings.ambientSound === 'none') {
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.src = "";
+          audioRef.current = null;
+          currentUrlRef.current = null;
+        }
+        setIsPlaying(false);
+        return;
+      }
 
-    if (deepFocusSettings.ambientSound !== 'none' && isPlaying) {
       const sound = AMBIENT_SOUNDS.find(s => s.id === deepFocusSettings.ambientSound);
-      if (sound?.url) {
-        const audio = new Audio();
-        audio.src = sound.url;
+      if (!sound?.url) return;
+
+      let audio = audioRef.current;
+
+      if (currentUrlRef.current !== sound.url) {
+        if (audio) {
+          audio.pause();
+        }
+        audio = new Audio(sound.url);
+        audioRef.current = audio;
+        currentUrlRef.current = sound.url;
+      }
+
+      if (audio) {
         audio.loop = deepFocusSettings.ambientLoop;
         audio.volume = deepFocusSettings.ambientVolume;
-        audio.preload = "auto";
-        audioRef.current = audio;
         
-        audio.play().catch(e => {
-          if (e.name !== 'AbortError') {
-            console.warn("Ambient audio playback failed:", e.message);
+        if (isPlaying) {
+          try {
+            await audio.play();
+          } catch (e) {
+            console.warn("Ambient audio play failed, waiting for user interaction:", e);
+            // If it fails, we keep isPlaying true so it tries again on next render or interaction
           }
-        });
+        } else {
+          audio.pause();
+        }
       }
-    }
+    };
 
+    handleAudio();
+  }, [deepFocusSettings.ambientSound, deepFocusSettings.ambientLoop, deepFocusSettings.ambientVolume, isPlaying]);
+
+  useEffect(() => {
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
@@ -80,7 +105,7 @@ const AmbientControls = () => {
         audioRef.current = null;
       }
     };
-  }, [deepFocusSettings.ambientSound, deepFocusSettings.ambientLoop, deepFocusSettings.ambientVolume, isPlaying]);
+  }, []);
 
   const currentSound = AMBIENT_SOUNDS.find(s => s.id === deepFocusSettings.ambientSound) || AMBIENT_SOUNDS[0];
 
@@ -308,8 +333,8 @@ export const DeepFocusView: React.FC = () => {
         if (typeof node === 'string') return <BionicText text={node} />;
         if (Array.isArray(node)) return node.map(process);
         if (React.isValidElement(node)) {
-          return React.cloneElement(node as React.ReactElement<any>, {
-            children: React.Children.map((node.props as any).children, process)
+          return React.cloneElement(node as React.ReactElement<{ children: React.ReactNode }>, {
+            children: React.Children.map((node.props as { children: React.ReactNode }).children, process)
           });
         }
         return node;
@@ -319,27 +344,27 @@ export const DeepFocusView: React.FC = () => {
     };
 
     return {
-      p: ({ children }: any) => (
+      p: ({ children }: { children: React.ReactNode }) => (
         <p className={cn(mode === 'adhd' && "font-medium text-zinc-100 mb-4")}>
           {wrapWithBionic(children)}
         </p>
       ),
-      li: ({ children }: any) => (
+      li: ({ children }: { children: React.ReactNode }) => (
         <li className={cn(mode === 'adhd' && "font-medium text-zinc-100 mb-2")}>
           {wrapWithBionic(children)}
         </li>
       ),
-      h1: ({ children }: any) => (
+      h1: ({ children }: { children: React.ReactNode }) => (
         <h1 className={cn("font-black mb-6 uppercase tracking-tighter text-3xl", mode === 'adhd' && "text-white")}>
           {wrapWithBionic(children)}
         </h1>
       ),
-      h2: ({ children }: any) => (
+      h2: ({ children }: { children: React.ReactNode }) => (
         <h2 className={cn("font-black mb-4 uppercase tracking-tighter text-2xl", mode === 'adhd' && "text-white")}>
           {wrapWithBionic(children)}
         </h2>
       ),
-      h3: ({ children }: any) => (
+      h3: ({ children }: { children: React.ReactNode }) => (
         <h3 className={cn("font-bold mb-3 uppercase tracking-tighter text-xl", mode === 'adhd' && "text-white")}>
           {wrapWithBionic(children)}
         </h3>
@@ -387,7 +412,7 @@ export const DeepFocusView: React.FC = () => {
       const currentAudio = ttsAudioRef.current;
       if (currentAudio) {
         currentAudio.pause();
-        ttsAudioRef.current = null;
+        (ttsAudioRef as any).current = null;
       }
     };
   }, []);
@@ -404,7 +429,7 @@ export const DeepFocusView: React.FC = () => {
     // 2. Fetch and cache
     setIsSimplifying(true);
     try {
-      const result = await optimizeNoteContent(activeUnit.content, 'simplify' as any);
+      const result = await optimizeNoteContent(activeUnit.content, 'simplify');
       updateLearningUnit(activeUnit.id, { simplifiedContent: result.optimizedContent });
       setIsSimplified(true);
     } catch (e) {
@@ -499,13 +524,13 @@ export const DeepFocusView: React.FC = () => {
         
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
-        ttsAudioRef.current = audio;
+        (ttsAudioRef as any).current = audio;
         if (mode === 'dyslexia') audio.playbackRate = dyslexiaSettings.ttsSpeed;
         
         audio.onended = () => {
           setIsTTSPlaying(false);
           speakingRef.current = false;
-          ttsAudioRef.current = null;
+          (ttsAudioRef as any).current = null;
           URL.revokeObjectURL(url);
         };
 

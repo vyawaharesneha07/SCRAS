@@ -65,7 +65,7 @@ const QUESTIONS: Question[] = [
 ];
 
 export const OnboardingQuiz: React.FC<{ userId: string; onComplete: (mode: AdaptiveMode) => void }> = ({ userId, onComplete }) => {
-  const { theme, setTheme, setActiveTab, setOnboardingConfirmed } = useCognitiveSystem();
+  const { theme, setTheme } = useCognitiveSystem();
   const { user } = useAuth();
   const [step, setStep] = useState(0);
   const [scores, setScores] = useState<Record<AdaptiveMode, number>>({

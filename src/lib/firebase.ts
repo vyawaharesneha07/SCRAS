@@ -4,7 +4,6 @@ import {
   GoogleAuthProvider, 
   signInWithPopup, 
   signOut, 
-  onAuthStateChanged, 
   User,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -27,13 +26,7 @@ export const db = initializeFirestore(app, {
 const googleProvider = new GoogleAuthProvider();
 
 export { googleProvider };
-export const signInWithGoogle = async () => {
-  try {
-    return await signInWithPopup(auth, googleProvider);
-  } catch (error) {
-    throw error;
-  }
-};
+export const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
 export const logout = () => signOut(auth);
 
 export { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile };

@@ -101,7 +101,7 @@ export const ContentArea: React.FC = () => {
     // 3. Fallback to AI generation
     setIsSimplifying(true);
     try {
-      const result = await optimizeNoteContent(unit.content, 'simplify' as any);
+      const result = await optimizeNoteContent(unit.content, 'simplify');
       setContent(result.optimizedContent);
       // Cache it for immediate retrieval next time
       updateLearningUnit(unit.id, { simplifiedContent: result.optimizedContent });
@@ -241,7 +241,7 @@ export const ContentArea: React.FC = () => {
       }
     }
     adapt();
-  }, [focusLevel, unit]);
+  }, [focusLevel, unit, content.length]);
 
   // Dyslexia Mode style computation
   const getDyslexiaStyles = () => {
@@ -272,8 +272,8 @@ export const ContentArea: React.FC = () => {
         if (typeof node === 'string') return <BionicText text={node} />;
         if (Array.isArray(node)) return node.map(process);
         if (React.isValidElement(node)) {
-          return React.cloneElement(node as React.ReactElement<any>, {
-            children: React.Children.map((node.props as any).children, process)
+          return React.cloneElement(node as React.ReactElement<{ children: React.ReactNode }>, {
+            children: React.Children.map((node.props as { children: React.ReactNode }).children, process)
           });
         }
         return node;
@@ -283,7 +283,7 @@ export const ContentArea: React.FC = () => {
     };
 
     return {
-      p: ({ children }: any) => (
+      p: ({ children }: { children: React.ReactNode }) => (
         <p 
           style={mode === 'dyslexia' ? { fontSize: 'inherit', lineHeight: 'inherit' } : {}}
           className={cn(
@@ -296,7 +296,7 @@ export const ContentArea: React.FC = () => {
           {wrapWithBionic(children)}
         </p>
       ),
-      li: ({ children }: any) => (
+      li: ({ children }: { children: React.ReactNode }) => (
         <li 
           style={mode === 'dyslexia' ? { fontSize: 'inherit', lineHeight: 'inherit' } : {}}
           className={cn(
@@ -309,7 +309,7 @@ export const ContentArea: React.FC = () => {
           {wrapWithBionic(children)}
         </li>
       ),
-      h1: ({ children }: any) => {
+      h1: ({ children }: { children: React.ReactNode }) => {
         const scale = mode === 'dyslexia' ? (dyslexiaSettings.fontSize / 18) : 1;
         return (
           <h1 
@@ -325,7 +325,7 @@ export const ContentArea: React.FC = () => {
           </h1>
         );
       },
-      h2: ({ children }: any) => {
+      h2: ({ children }: { children: React.ReactNode }) => {
         const scale = mode === 'dyslexia' ? (dyslexiaSettings.fontSize / 18) : 1;
         return (
           <h2 
@@ -341,7 +341,7 @@ export const ContentArea: React.FC = () => {
           </h2>
         );
       },
-      h3: ({ children }: any) => {
+      h3: ({ children }: { children: React.ReactNode }) => {
         const scale = mode === 'dyslexia' ? (dyslexiaSettings.fontSize / 18) : 1;
         return (
           <h3 

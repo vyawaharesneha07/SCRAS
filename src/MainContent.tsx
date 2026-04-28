@@ -356,7 +356,7 @@ export default function MainContent() {
                ].map(tab => (
                  <button
                    key={tab.id}
-                   onClick={() => setActiveTab(tab.id as any)}
+                   onClick={() => setActiveTab(tab.id as 'library' | 'dashboard' | 'archive' | 'profile' | 'chat' | 'study')}
                    className={cn(
                      "flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all shrink-0 active:scale-95",
                      activeTab === tab.id 

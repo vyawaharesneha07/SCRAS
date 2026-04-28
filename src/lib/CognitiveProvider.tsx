@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { optimizeNoteContent, processBrainDump, convertToChecklist, generateFlashcards, generateQuiz, summarizeContent, getChatResponse } from './gemini';
 import { CognitiveMetrics, AdaptiveMode, FocusLevel, Theme, AppState, LearningUnit, Note, Folder, DyslexiaSettings, DeepFocusSettings, Conversation, Friend } from '../types';
 import { useAuth } from '../components/AuthContext';
@@ -290,8 +290,10 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Real-time Firestore Sync for Notes and Folders
   useEffect(() => {
     if (!user) {
-      setNotes([]);
-      setFolders([]);
+      setTimeout(() => {
+        setNotes(prev => prev.length > 0 ? [] : prev);
+        setFolders(prev => prev.length > 0 ? [] : prev);
+      }, 0);
       return;
     }
 
@@ -312,12 +314,43 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       handleFirestoreError(error, 'list', foldersRef.path);
     });
 
-    const chatsRef = collection(db, 'chats');
+    const chatsRef = collection(db, 'conversations');
     const q = query(chatsRef, where('participants', 'array-contains', user.uid));
-    const unsubChats = onSnapshot(q, async (snapshot) => {
+    
+    // Ensure AI Assistant chat exists in Firestore for the user
+    const ensureAIChat = async () => {
+      const aiChatId = `ai-assistant-${user.uid}`;
+      const aiChatRef = doc(db, 'conversations', aiChatId);
+      try {
+        await setDoc(aiChatRef, {
+          participants: [user.uid, 'ai-system'],
+          participantDetails: [
+            {
+              uid: user.uid,
+              displayName: user.displayName || 'Learner',
+              email: user.email || '',
+              photoURL: user.photoURL || ''
+            },
+            {
+              uid: 'ai-system',
+              displayName: 'Neural Assistant',
+              email: 'ai@scras.internal',
+              photoURL: 'https://api.dicebear.com/7.x/bottts/svg?seed=scras-ai'
+            }
+          ],
+          lastMessage: 'Neural bridge established. How can I augment your learning today?',
+          createdAt: serverTimestamp()
+        }, { merge: true });
+      } catch (e) {
+        console.warn("Could not ensure AI chat in Firestore:", e);
+      }
+    };
+    ensureAIChat();
+
+    const unsubChats = onSnapshot(q, (snapshot) => {
       const fetchedChats = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Conversation));
       
-      // If no AI assistant chat exists, create one locally or remotely
+      // AI chat is now handled by Firestore, but we can still fallback just in case
       const hasAI = fetchedChats.some(c => c.id === `ai-assistant-${user.uid}`);
       if (!hasAI) {
         const aiChat: Conversation = {
@@ -344,13 +377,13 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       // Sort in memory: lastTimestamp > createdAt > id
-          fetchedChats.sort((a, b) => {
-            const timeA = a.lastTimestamp?.seconds || a.createdAt?.seconds || 0;
-            const timeB = b.lastTimestamp?.seconds || b.createdAt?.seconds || 0;
-            return timeB - timeA;
-          });
-          setConversations(fetchedChats);
-        }, (error) => {
+      fetchedChats.sort((a, b) => {
+        const timeA = a.lastTimestamp?.seconds || a.createdAt?.seconds || 0;
+        const timeB = b.lastTimestamp?.seconds || b.createdAt?.seconds || 0;
+        return timeB - timeA;
+      });
+      setConversations(fetchedChats);
+    }, (error) => {
           try {
             handleFirestoreError(error, 'list', chatsRef.path);
           } catch (e) {
@@ -389,7 +422,7 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (noteData.folderId) initialNote.folderId = noteData.folderId;
     
     try {
-      await setDoc(noteRef, initialNote as any);
+      await setDoc(noteRef, initialNote);
 
       const result = await optimizeNoteContent(noteData.originalContent, mode);
       await updateDoc(noteRef, {
@@ -658,7 +691,7 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
 
     try {
-      await setDoc(noteRef, initialNote as any);
+      await setDoc(noteRef, initialNote);
       const organized = await processBrainDump(content);
       await updateDoc(noteRef, {
         title: organized.split('\n')[0].replace('#', '').trim() || initialNote.title,
@@ -754,8 +787,36 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (!user) return;
         
         const isAISync = conversationId === `ai-assistant-${user.uid}`;
-        const msgRef = collection(db, 'chats', conversationId, 'messages');
+        const chatDocRef = doc(db, 'conversations', conversationId);
+        const msgRef = collection(db, 'conversations', conversationId, 'messages');
         
+        // Ensure AI chat document exists in Firestore on first message
+        if (isAISync) {
+          try {
+            await setDoc(chatDocRef, {
+              id: conversationId,
+              participants: [user.uid, 'ai-system'],
+              participantDetails: [
+                {
+                  uid: user.uid,
+                  displayName: user.displayName || 'Learner',
+                  email: user.email || '',
+                  photoURL: user.photoURL || ''
+                },
+                {
+                  uid: 'ai-system',
+                  displayName: 'Neural Assistant',
+                  email: 'ai@scras.internal',
+                  photoURL: 'https://api.dicebear.com/7.x/bottts/svg?seed=scras-ai'
+                }
+              ],
+              createdAt: serverTimestamp()
+            }, { merge: true }).catch(e => handleFirestoreError(e, 'write' as any, chatDocRef.path));
+          } catch (e) {
+            console.error("Failed to ensure AI chat doc:", e);
+          }
+        }
+
         // Add user message
         await addDoc(msgRef, {
           senderId: user.uid,
@@ -765,25 +826,28 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
         
         // Update last message in conversation
-        if (!isAISync) {
-          await updateDoc(doc(db, 'chats', conversationId), {
-            lastMessage: text,
-            lastTimestamp: serverTimestamp()
-          });
-        }
+        await updateDoc(chatDocRef, {
+          lastMessage: text,
+          lastTimestamp: serverTimestamp()
+        }).catch(e => console.warn("Failed to update last message:", e));
 
         // Trigger AI Response if it's the AI chat
         if (isAISync) {
-          // Use a placeholder or processing state if we want, but for now just wait
           try {
-            const context = notes.slice(0, 3).map(n => n.content).join('\n\n');
-            const response = await getChatResponse(text, context);
+            const contextText = notes.slice(0, 3).map(n => n.content).join('\n\n');
+            const response = await getChatResponse(text, contextText);
+            
             await addDoc(msgRef, {
               senderId: 'ai-system',
               senderName: 'Neural Assistant',
               text: response,
               timestamp: serverTimestamp()
             });
+
+            await updateDoc(chatDocRef, {
+              lastMessage: response.substring(0, 50) + (response.length > 50 ? '...' : ''),
+              lastTimestamp: serverTimestamp()
+            }).catch(() => {});
           } catch (error) {
             console.error("AI Chat response failed:", error);
           }
@@ -800,22 +864,26 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const querySnapshot = await getDocs(q);
         
         if (querySnapshot.empty) {
-          throw new Error("User not found with this email.");
+          throw new Error(`The mind associated with "${invitedEmail}" hasn't joined the Scras network yet. Ask them to sign up so you can sync!`);
         }
         
-        const otherUser = querySnapshot.docs[0].data() as Friend;
-        const otherUid = querySnapshot.docs[0].id;
+        const otherUserDoc = querySnapshot.docs[0];
+        const otherUid = otherUserDoc.id;
+        const otherUserData = otherUserDoc.data();
+        
+        const participants = [user.uid, otherUid].sort();
         
         // Check if conversation already exists
-        const existing = conversations.find(c => 
-          c.participants.includes(otherUid) && c.participants.length === 2
-        );
+        const existing = conversations.find(c => {
+          if (c.participants.length !== 2 || c.participants.includes('ai-system')) return false;
+          const sortedP = [...c.participants].sort();
+          return sortedP[0] === participants[0] && sortedP[1] === participants[1];
+        });
         
         if (existing) return existing.id;
         
         // Create new
-        const chatRef = collection(db, 'chats');
-        const participants = [user.uid, otherUid].sort();
+        const chatRef = collection(db, 'conversations');
         const newChat = await addDoc(chatRef, {
           participants,
           participantDetails: [
@@ -827,9 +895,9 @@ export const CognitiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             },
             {
               uid: otherUid,
-              displayName: otherUser.displayName || invitedEmail,
-              email: otherUser.email || invitedEmail,
-              photoURL: otherUser.photoURL || ''
+              displayName: otherUserData.displayName || invitedEmail,
+              email: otherUserData.email || invitedEmail,
+              photoURL: otherUserData.photoURL || ''
             }
           ],
           createdAt: serverTimestamp()

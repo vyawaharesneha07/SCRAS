@@ -78,26 +78,24 @@ service cloud.firestore {
              data.createdAt is number;
     }
 
-    function isValidChatMessage(data) {
-      return data.id is string && isValidId(data.id) &&
-             data.senderId == request.auth.uid &&
+    function isValidChatMessage(data, participants) {
+      return (data.senderId == request.auth.uid || (data.senderId == 'ai-system' && 'ai-system' in participants)) &&
              data.senderName is string && data.senderName.size() <= 128 &&
              data.text is string && data.text.size() <= 4096 &&
-             (data.timestamp is timestamp);
+             (data.get('timestamp', request.time) is timestamp);
     }
 
     function isValidConversation(data) {
-      return data.id is string && isValidId(data.id) &&
-             data.participants is list && data.participants.size() >= 1 &&
+      return data.participants is list && data.participants.size() >= 1 &&
              request.auth.uid in data.participants;
     }
 
     // matched collections
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId); 
-      allow list: if isSignedIn() && resource.data.email == request.auth.token.email; // Extremely restrictive list
+      allow list: if isSignedIn(); // Allow searching for users by email
       
-      allow create: if isOwner(userId) && isEmailVerified() && 
+      allow create: if isOwner(userId) && 
                       isValidUserProfile(incoming()) &&
                       incoming().keys().hasAll(['uid', 'email']) &&
                       incoming().keys().size() >= 2;
@@ -116,13 +114,13 @@ service cloud.firestore {
 
       match /sessions/{sessionId} {
         allow read, delete: if isOwner(userId);
-        allow create: if isOwner(userId) && isEmailVerified() && isValidId(sessionId) && isValidCognitiveSession(incoming());
+        allow create: if isOwner(userId) && isValidId(sessionId) && isValidCognitiveSession(incoming());
       }
 
       match /notes/{noteId} {
         allow read, delete: if isOwner(userId);
-        allow create: if isOwner(userId) && isEmailVerified() && isValidId(noteId) && isValidNote(incoming());
-        allow update: if isOwner(userId) && isEmailVerified() && 
+        allow create: if isOwner(userId) && isValidId(noteId) && isValidNote(incoming());
+        allow update: if isOwner(userId) && 
                         isValidNote(incoming()) &&
                         incoming().id == existing().id &&
                         incoming().createdAt == existing().createdAt &&
@@ -136,8 +134,8 @@ service cloud.firestore {
 
       match /folders/{folderId} {
         allow read, delete: if isOwner(userId);
-        allow create: if isOwner(userId) && isEmailVerified() && isValidId(folderId) && isValidFolder(incoming());
-        allow update: if isOwner(userId) && isEmailVerified() && 
+        allow create: if isOwner(userId) && isValidId(folderId) && isValidFolder(incoming());
+        allow update: if isOwner(userId) && 
                         isValidFolder(incoming()) &&
                         incoming().id == existing().id &&
                         incoming().diff(existing()).affectedKeys().hasOnly(['name']);
@@ -148,11 +146,11 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(conversationId) && request.auth.uid in resource.data.participants;
       allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
       
-      allow create: if isSignedIn() && isEmailVerified() &&
+      allow create: if isSignedIn() && 
                       request.auth.uid in incoming().participants &&
                       isValidConversation(incoming());
                       
-      allow update: if isSignedIn() && isEmailVerified() &&
+      allow update: if isSignedIn() && 
                       request.auth.uid in existing().participants &&
                       isValidConversation(incoming()) &&
                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastTimestamp', 'participants']);
@@ -160,9 +158,9 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isSignedIn() && isValidId(messageId) && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
         allow list: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
-        allow create: if isSignedIn() && isEmailVerified() &&
+        allow create: if isSignedIn() && 
                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants &&
-                        isValidChatMessage(incoming());
+                        isValidChatMessage(incoming(), get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants);
       }
     }
   }

@@ -19,19 +19,20 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       await signInWithGoogle();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { code?: string, message?: string };
       // Handle standard Firebase auth errors gracefully
-      if (err.code === 'auth/popup-closed-by-user') {
+      if (error.code === 'auth/popup-closed-by-user') {
         // Just return, no need to show a scary error to the user they did it themselves
         return;
       }
-      if (err.message?.includes('Pending promise was never set')) {
+      if (error.message?.includes('Pending promise was never set')) {
         console.warn("Firebase internal assertion error handled safely.");
         return;
       }
       
-      console.error("Google Auth error:", err);
-      setError(err.message || "An error occurred during Google authentication.");
+      console.error("Google Auth error:", error);
+      setError(error.message || "An error occurred during Google authentication.");
     } finally {
       setLoading(false);
     }
@@ -48,9 +49,10 @@ export const LoginPage: React.FC = () => {
       } else {
         await signInWithEmailAndPassword(auth, email, password);
       }
-    } catch (err: any) {
-      console.error("Auth error:", err);
-      setError(err.message || "An error occurred during authentication.");
+    } catch (err: unknown) {
+      const error = err as Error;
+      console.error("Auth error:", error);
+      setError(error.message || "An error occurred during authentication.");
     } finally {
       setLoading(false);
     }

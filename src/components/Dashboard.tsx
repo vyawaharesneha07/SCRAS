@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { useCognitiveSystem } from '../lib/CognitiveProvider';
 import { useAuth } from './AuthContext';
+import { Note, LearningUnit } from '../types';
 import { XAxis, Tooltip, ResponsiveContainer, AreaChart, Area, Radar, RadarChart, PolarGrid, PolarAngleAxis } from 'recharts';
 import { Battery, Zap, Brain, MousePointer2, Timer, AlertCircle, Sparkles, MessageCircle, Play, Eye, Target, BookOpen } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -27,7 +28,7 @@ const DailyRestart: React.FC = () => {
   
   if (topNotes.length === 0) return null;
 
-  const handleStart = async (note: any) => {
+  const handleStart = async (note: Note) => {
     const targetContent = note.optimizedContent || note.content;
     const existingIdx = units.findIndex(u => u.title === note.title && u.content === targetContent);
     
